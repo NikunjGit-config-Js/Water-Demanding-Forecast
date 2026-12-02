@@ -1,0 +1,40 @@
+{
+  "data_file": "waterconsumption_noNaN_fixedTimechange.csv",
+  "data_sha256": "3acf63ff46af582c00748a0d46fc4f10b1038a4eaf542a9cb882275d480b093a",
+  "split": {
+    "train": {
+      "rows": 32104,
+      "start": "2016-01-08 00:00:00",
+      "end": "2019-09-06 15:00:00"
+    },
+    "validation": {
+      "rows": 6880,
+      "start": "2019-09-06 16:00:00",
+      "end": "2020-06-19 07:00:00"
+    },
+    "test": {
+      "rows": 6880,
+      "start": "2020-06-19 08:00:00",
+      "end": "2021-04-01 23:00:00"
+    }
+  },
+  "final_refit_rows": 38984,
+  "voting_weights": {
+    "bagging": 0.3,
+    "hist_gradient_boosting": 0.2,
+    "xgboost": 0.5
+  },
+  "test_metrics": {
+    "mae": 157.93070089271876,
+    "rmse": 220.47025885324828,
+    "r2": 0.958955022898251,
+    "smape_pct": 8.325462667671529
+  },
+  "versions": {
+    "python": "3.12.10",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.9.1",
+    "xgboost": "3.4.1"
+  }
+}

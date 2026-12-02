@@ -1,68 +1,62 @@
-# Water Demand Forecasting — Siemens/KIT Hourly Dataset
+# Water Demand Forecasting
 
-A reproducible, leakage-safe water-demand forecasting project built on **real hourly operational data**, not synthetic data.
-
-## Problem
-Forecast one-hour-ahead aggregate water consumption for a mixed residential/commercial/industrial district so a water utility can support pump scheduling and capacity planning.
+Forecasts the next hour of water demand for a German supply district from past demand, the calendar and past weather.
 
 ## Data
-- Source: *Hourly Water Demand of a Mixed District Recorded by Supplier*
-- Zenodo record: `11045013`
-- DOI: `10.5281/zenodo.11045013`
-- Canonical series: hourly data from 2016–2021 with Consumption, Temperature, Rain and Sun.
-- Synthetic data used: **No**
 
-## Methodology
-`Data Preparation -> Baseline Modeling -> Ensemble Evaluation -> Hyperparameter Tuning -> Locked-Test Evaluation`
+[Zenodo record 11045013](https://doi.org/10.5281/zenodo.11045013): *Hourly Water Demand of a Mixed District Recorded by Supplier* (Siemens AG / KIT, CC BY 4.0). 46,032 real hourly rows from January 2016 to 1 April 2021. The script uses `waterconsumption_noNaN_fixedTimechange.csv`, downloads it if needed and checks its SHA-256.
 
-- Chronological 70/15/15 train/validation/test split.
-- Test is locked until preprocessing, model family and hyperparameters are frozen.
-- Demand lag features: 1/2/3/24/48/72/168 hours.
-- Past-only rolling statistics: 3h, 24h and 168h.
-- Weather features are lagged to avoid using target-hour observed weather as if it were a forecast.
-- Nominal categories: OneHotEncoder.
-- Ordered rain-intensity auxiliary feature: OrdinalEncoder.
-- Binary indicators: 0/1.
-- Scale-sensitive numeric branch: median imputation -> Yeo-Johnson -> RobustScaler.
-- Tree/boosting branch does not claim scaling is necessary.
-- Ensembles: Bagging, boosting/XGBoost and VotingRegressor.
-- ML validation: TimeSeriesSplit cross-validation.
-- ML tuning: Optuna on the shortlisted XGBoost family.
-- DL tuning: Keras Tuner on a GPU-backed MLP with EarlyStopping.
+## Pipeline (`main.py`)
 
-## Final result
-The model was selected **before** viewing the locked test based on validation performance.
-
-- Selected model: **voting_regressor**
-- Locked-test MAE: **158.251**
-- Locked-test RMSE: **220.992**
-- Locked-test R²: **0.9588**
-- Locked-test sMAPE: **8.321%**
-- Best reported ensemble-family CV MAE: **154.626 ± 15.005** (xgboost)
-
-
-## Reproducibility
-- `src/forecasting_pipeline.py` — actual experiment implementation.
-- `artifacts/results/` — metrics, predictions, split metadata, GPU report and tuning history.
-- `notebooks/model_evaluation_report.ipynb` — executed interview/Colab notebook.
-- `artifacts/results/methodology_audit.txt` — optional read-only methodology audit (`--codex-audit`).
-
-**Provenance of the committed artifacts.** They were produced by an earlier copy of this script
-(`fast_pipeline/deadline_water_workflow.py`, the file the methodology audit refers to), which wrote to
-`artifacts/deadline/`; the folders were renamed to `artifacts/results/` afterwards. The script now
-writes directly to `artifacts/results/`. The `orchestration/` logs, `data/preprocessed/all/`
-(a daily series from 2009) and `data/cities/` come from earlier pipeline versions and are not used by
-this pipeline.
+1. **Features.** Demand lags (1, 2, 3, 24, 48, 72, 168 hours), rolling statistics, calendar and lagged weather. Every feature for hour *t* uses hour *t-1* or earlier, or the calendar.
+2. **Chronological split.** 70% train, 15% validation, 15% test: 32,104 / 6,880 / 6,880 rows.
+3. **Preprocessing.** Imputation, one-hot encoding and (for Ridge) Yeo-Johnson + RobustScaler sit inside each model's pipeline, so they are fitted only on the rows used for training.
+4. **Cross-validation.** Five-fold `TimeSeriesSplit` inside the 70% training part only.
+5. **Voting weights.** Bagging, HistGradientBoosting and XGBoost are fitted on the training part. All 66 weight combinations in steps of 0.1 are tried, and the one with the lowest validation MAE is kept.
+6. **Final model.** Fresh models with those weights are refitted on train + validation (85%) and scored on the test part.
 
 ## Run
-1. Download the Zenodo record `11045013` archive (`11045013.zip`); the raw data is not committed.
-2. `pip install -r requirements.txt` (versions are not pinned; TensorFlow and Keras Tuner are needed for the MLP).
-3. From the repository root: `python src/forecasting_pipeline.py . path/to/11045013.zip` (add `--smoke` for a quick code-path check).
 
-If `artifacts/results/` already contains results, the script stops. Pass `--overwrite` to replace them with a full run (this also regenerates this README and the report notebook); `--smoke` runs never overwrite existing results.
+Tested with Python 3.12.
 
-## Tuning caveat
-Optuna tunes XGBoost with TimeSeriesSplit over train + validation, so the tuned model's validation score has already seen the validation period. The locked test is never used for tuning or selection.
+```
+pip install -r requirements.txt
+python main.py
+```
 
-## Important limitation
-This project predicts hourly demand from historical demand/calendar and lagged observed weather. In production, future weather should come from a weather-forecast feed. Results are experimental and are not presented as a deployed utility system.
+## Current results (generated by `main.py`, 2 December 2026)
+
+Voting weights: **Bagging 0.3, HistGradientBoosting 0.2, XGBoost 0.5**
+
+| Test period (June 2020 - April 2021) | MAE | RMSE | R² | sMAPE |
+|---|---|---|---|---|
+| **Weighted voting** | **157.931** | **220.470** | **0.9590** | **8.325%** |
+| Same hour last week | 282.719 | 407.033 | 0.8601 | 13.578% |
+| Same hour yesterday | 286.142 | 427.588 | 0.8456 | 14.451% |
+| Previous hour | 363.437 | 482.058 | 0.8038 | 19.579% |
+
+| Model | Five-fold CV MAE (train only) | Validation MAE |
+|---|---|---|
+| Weighted voting | not run | 149.205 |
+| Equal-weight voting | 152.269 ± 22.769 | 149.449 |
+| XGBoost | 156.077 ± 20.869 | 150.919 |
+| Bagging | 156.534 ± 25.664 | 153.546 |
+| HistGradientBoosting | 157.018 ± 21.160 | 154.709 |
+| Ridge | 184.488 ± 23.557 | 190.369 |
+
+MAE and RMSE are in cubic metres. All files are in `results/current/`.
+
+## Historical results (earlier pipeline, not rerun)
+
+An earlier version of this project used fixed voting weights of 1:1:2 and also tried Optuna and a Keras MLP. Its saved test result was MAE 158.251, RMSE 220.992, R² 0.9588, sMAPE 8.321%. Its files are kept unchanged in `results/historical/`, and its code is in the Git history (commit `dcc8a9b`).
+
+## Limitations
+
+- The test period had already been evaluated by the earlier pipeline, whose model settings are reused here, so it is not a completely unseen test. The small difference from the historical result is not evidence of an improvement.
+- The weighted voting validation score is optimistic because the weights were chosen on that data. The gain over equal weights is small (149.205 vs 149.449).
+- The dataset authors filled 509 missing demand values (505 in the training period, 502 of them in June 2017) before publishing the file used here.
+- Forecasts are one hour ahead and need the latest demand reading.
+
+## Credit
+
+The Git history begins with bvanberl's MIT-licensed `h2o-forecast` project, with contributions from aildnont. Their code is not in the current files; the original `LICENSE` is kept unchanged.
