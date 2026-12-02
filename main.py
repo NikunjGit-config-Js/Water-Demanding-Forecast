@@ -9,8 +9,7 @@ Steps:
 
 Run from the repository root:  python main.py
 """
-# Design notes are written as Q&A next to the code they explain. Every number quoted in them
-# comes from the committed run in results/current/ (package versions in requirements.txt).
+
 # MAE and RMSE are in cubic metres of water per hour.
 
 import hashlib
@@ -40,9 +39,7 @@ from sklearn.preprocessing import OneHotEncoder, PowerTransformer, RobustScaler
 from sklearn.tree import ExtraTreeRegressor
 from xgboost import XGBRegressor
 
-# Q: Why a fixed seed?
-# A: Bagging, HistGradientBoosting and XGBoost all use randomness. With SEED fixed, a fresh
-#    clone of the repository reproduces the committed result files exactly.
+
 SEED = 42
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results" / "current"
@@ -59,18 +56,7 @@ VOTERS = ["bagging", "hist_gradient_boosting", "xgboost"]
 
 # ---------- 1. Data and features ----------
 
-# Q: Which of the three Zenodo files is used, and why?
-# A: waterconsumption_noNaN_fixedTimechange.csv. The dataset authors adjusted the
-#    daylight-saving changes so that every day has exactly 24 hours, so "24 rows back" is
-#    always the same clock hour yesterday. The file has 46,032 hourly rows from
-#    1 January 2016 to 1 April 2021, with no gaps and no duplicate timestamps.
-# Q: Is anything in that file not an original measurement?
-# A: Yes. The raw file has 509 missing demand values that the authors filled before
-#    publishing: interpolation for short gaps and averages of earlier years for a long
-#    gap in June 2017. 505 of the 509 fall in the training period.
-# Q: Why check a SHA-256 hash?
-# A: It proves the run used the exact published file. A changed or corrupted file stops
-#    the script instead of silently producing different numbers.
+
 def load_data():
     if not DATA_FILE.exists():
         DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
