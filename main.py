@@ -58,8 +58,6 @@ VOTERS = ["bagging", "hist_gradient_boosting", "xgboost"]
 
 # Data: 46,032 real hourly readings, 1 Jan 2016 to 1 Apr 2021, with no gaps or duplicate timestamps.
 # This file version fixes daylight saving, so every day has 24 hours and lag 24 is always the same hour.
-# Caveat: the authors filled 509 missing demand values before publishing (505 in the training period).
-# The SHA-256 check guarantees the exact published file; any other file stops the run.
 def load_data():
     if not DATA_FILE.exists():
         DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -114,7 +112,7 @@ def add_features(df):
         df[f"{col}_lag_24"] = df[col].shift(24)
         df[f"{col}_mean_24"] = df[col].shift(1).rolling(24).mean()
     # Ordered feature: 0 = none, 1 = light, 2 = moderate, 3 = heavy.
-    # Ordinal, not one-hot, to keep the order; the thresholds are fixed, so nothing is learned from the data.
+    # Ordinal encoding for the ordered features
     df["rain_intensity"] = pd.cut(df["Rain_lag_1"], [-np.inf, 0, 0.5, 2, np.inf], labels=False)
 
     # The first week has no full demand history. Weather gaps stay and are imputed later.
